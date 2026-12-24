@@ -1,0 +1,30 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>VOXA</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#09090d;color:#f5eee1;font:16px system-ui,sans-serif}main{max-width:540px;margin:auto;min-height:100dvh;padding:24px;display:flex;flex-direction:column;gap:16px}h1{font-size:48px;letter-spacing:9px;color:#e9c67c;margin:20px 0 0}h2{font-weight:500}small,footer{color:#b6ab98}section{display:flex;flex-direction:column;gap:12px}[hidden]{display:none!important}input,button{font:inherit;border-radius:14px;padding:14px;width:100%;border:1px solid #40382c;background:#1b1920;color:white}button{background:linear-gradient(120deg,#f1d68e,#ad813e);color:#17110a;font-weight:700;border:0;cursor:pointer}.alt{background:#19181e;color:#f1d68e;border:1px solid #52442e}header{display:flex;align-items:center;justify-content:space-between;gap:8px}header button,form button{width:auto}.brand{font-size:24px;letter-spacing:5px;color:#e8c77e;font-weight:700}#messages{display:flex;flex-direction:column;gap:8px;flex:1;min-height:220px}.bubble{padding:12px;border-radius:16px;background:#24222a;max-width:85%;overflow-wrap:anywhere}.mine{align-self:end;background:#46371e}#status{color:#e6c685;overflow-wrap:anywhere}footer{margin-top:auto;text-align:center;font-size:12px;letter-spacing:2px}.id{font-size:12px;overflow-wrap:anywhere}form{display:flex;gap:8px}
+</style><main>
+<section id="login"><h1>VOXA</h1><small>VOICE · TEXT · CONNECTION</small><h2>Enter VOXA</h2><button id="google">Continue with Google</button><input id="email" type="email" placeholder="Email" autocomplete="email"><input id="password" type="password" placeholder="Password" autocomplete="current-password"><button id="signin">Sign in</button><button class="alt" id="signup">Create account</button></section>
+<section id="home" hidden><header><span class="brand">VOXA</span><button class="alt" id="logout">Sign out</button></header><h2>Messages</h2><small>Your account ID</small><div class="id" id="myid"></div><button class="alt" id="copy">Copy my ID</button><input id="peer" placeholder="Other person's account ID"><button id="open">Open conversation</button><small>Recent chats on this device</small><div id="recent"></div></section>
+<section id="chat" hidden style="flex:1"><header><button class="alt" id="back">← Chats</button><span class="brand">VOXA</span></header><div id="messages"></div><form id="send"><input id="message" placeholder="Message" required><button>Send</button></form></section><div id="status" role="status"></div><footer>by MFT HOLDINGS</footer></main>
+<script type="module">
+import {initializeApp} from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-app.js';
+import {getAuth,GoogleAuthProvider,signInWithPopup,signInWithEmailAndPassword,createUserWithEmailAndPassword,onAuthStateChanged,signOut} from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js';
+import {getDatabase,ref,push,onValue} from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-database.js';
+const app=initializeApp({apiKey:"AIzaSyCwVWqVNXq-OCpHL-WNR9C-CMTxvcSREtw",authDomain:"voxa-92e04.firebaseapp.com",projectId:"voxa-92e04",storageBucket:"voxa-92e04.firebasestorage.app",messagingSenderId:"445590589118",appId:"1:445590589118:web:1f3ecf0fd7cf24d60b18ef",databaseURL:"https://voxa-92e04-default-rtdb.asia-southeast1.firebasedatabase.app/"});
+const auth=getAuth(app),db=getDatabase(app),$=id=>document.getElementById(id);
+let peer='',unsub=null;
+function view(id){for(const n of ['login','home','chat'])$(n).hidden=n!==id;$('status').textContent=''}
+async function run(fn){try{$('status').textContent='';await fn()}catch(e){$('status').textContent=e.message}}
+$('google').onclick=()=>run(()=>signInWithPopup(auth,new GoogleAuthProvider()));
+$('signin').onclick=()=>run(()=>signInWithEmailAndPassword(auth,$('email').value,$('password').value));
+$('signup').onclick=()=>run(()=>createUserWithEmailAndPassword(auth,$('email').value,$('password').value));
+$('logout').onclick=()=>run(()=>signOut(auth));
+function recent(){const el=$('recent');el.replaceChildren();let ids=JSON.parse(localStorage.getItem('voxa-'+auth.currentUser.uid)||'[]');for(const id of ids){const b=document.createElement('button');b.className='alt';b.textContent=id;b.onclick=()=>openChat(id);el.append(b)}}
+onAuthStateChanged(auth,u=>{if(unsub){unsub();unsub=null}if(u){view('home');$('myid').textContent=u.uid;recent()}else view('login')});
+$('copy').onclick=()=>run(async()=>{await navigator.clipboard.writeText(auth.currentUser.uid);$('status').textContent='Copied'});
+function openChat(id){const u=auth.currentUser;if(!u||!id||id===u.uid||!(/^[a-zA-Z0-9_-]+$/.test(id))){$('status').textContent='Enter another account ID.';return}
+if(unsub)unsub();peer=id;const key=[u.uid,id].sort().join('_');view('chat');$('messages').replaceChildren();const ids=JSON.parse(localStorage.getItem('voxa-'+u.uid)||'[]');localStorage.setItem('voxa-'+u.uid,JSON.stringify([id,...ids.filter(x=>x!==id)]));
+unsub=onValue(ref(db,'conversations/'+key),snap=>{const el=$('messages');el.replaceChildren();snap.forEach(child=>{const v=child.val();const b=document.createElement('div');b.className='bubble'+(v.sender===u.uid?' mine':'');b.textContent=v.text;el.append(b)});el.lastChild?.scrollIntoView({block:'nearest'})},e=>{$('status').textContent=e.message});}
+$('open').onclick=()=>openChat($('peer').value.trim());
+$('back').onclick=()=>{if(unsub)unsub();unsub=null;view('home');recent()};
+$('send').onsubmit=e=>{e.preventDefault();run(async()=>{const u=auth.currentUser,t=$('message').value.trim();if(!t||!u)return;const key=[u.uid,peer].sort().join('_');await push(ref(db,'conversations/'+key),{sender:u.uid,text:t,created:Date.now()});$('message').value=''})};
+</script></html>
